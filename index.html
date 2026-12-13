@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101820">
+<title>Gold Explorer</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#101820;--panel:#1c2a36;--panel2:#293b49;--gold:#e6b83f;--muted:#aebbc7;--line:#405261}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#fff;font-family:Arial,sans-serif}
+header{background:#17232e;text-align:center;padding:20px 14px;border-bottom:2px solid var(--gold)}
+header h1{margin:0;color:var(--gold);font-size:26px;letter-spacing:1px}
+header p{color:#c4cdd5;font-size:13px;margin:8px 0 0}
+nav{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;background:#202e3a;padding:12px;position:sticky;top:0;z-index:1000}
+nav a{color:var(--gold);text-decoration:none;font-size:13px;padding:7px}
+main{max-width:900px;margin:auto;padding:14px}
+.card{background:var(--panel);padding:16px;border-radius:12px;margin-bottom:14px;border:1px solid #293b49}
+h2{font-size:18px;color:var(--gold);margin:0 0 14px}
+h3{font-size:15px;color:#f0cb69;margin:14px 0 8px}
+label{display:block;font-size:13px;color:#c5d0da;margin:10px 0 5px}
+input,select,textarea{width:100%;padding:12px;background:var(--bg);color:#fff;border:1px solid var(--line);border-radius:7px;font-size:15px}
+textarea{min-height:80px;resize:vertical}
+button{background:var(--gold);color:#101820;border:0;padding:12px 14px;border-radius:8px;font-weight:bold;width:100%;margin-top:9px;font-size:14px;cursor:pointer}
+button.secondary{background:#344958;color:#fff;border:1px solid #526777}
+button.danger{background:#803c37;color:#fff}
+button:disabled{opacity:.5}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:var(--panel2);padding:14px;border-radius:9px;text-align:center}
+.stat strong{display:block;color:var(--gold);font-size:24px}
+small,.muted{color:var(--muted);line-height:1.5}
+#map{height:340px;border-radius:10px;z-index:1}
+.item{background:var(--panel2);padding:12px;border-radius:8px;margin:9px 0;overflow-wrap:anywhere}
+.item strong{color:#f0cb69}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.checkline{display:flex;align-items:flex-start;gap:9px;margin:12px 0;color:#d7e0e7;font-size:13px;line-height:1.45}
+.checkline input{width:auto;margin:2px 0 0;flex:0 0 auto}
+.notice{border-left:3px solid var(--gold);padding:10px;background:#253642;border-radius:5px;color:#d5dee5;font-size:13px;line-height:1.5}
+.hidden{display:none}
+footer{text-align:center;color:#82909d;padding:20px;font-size:12px}
+@media(max-width:520px){.grid{grid-template-columns:1fr 1fr}#map{height:300px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>GOLD EXPLORER</h1>
+  <p>Smart Geological Exploration & Field Records</p>
+</header>
+<nav>
+  <a href="#dashboard">Dashboard</a><a href="#map-section">Map</a><a href="#discoveries">Discoveries</a><a href="#samples">Samples</a><a href="#sharing">Data Sharing</a><a href="#admin-preview">Admin Preview</a>
+</nav>
+<main>
+<section class="card" id="dashboard">
+  <h2>Exploration Dashboard</h2>
+  <div class="grid">
+    <div class="stat"><strong id="pointCount">0</strong><small>Saved locations</small></div>
+    <div class="stat"><strong id="sampleCount">0</strong><small>Samples recorded</small></div>
+    <div class="stat"><strong id="sharedCount">0</strong><small>Opt-in shared records</small></div>
+    <div class="stat"><strong id="countryCount">0</strong><small>Countries recorded</small></div>
+  </div>
+  <p class="muted">Record field observations and keep control of whether each record is included in an export for sharing.</p>
+</section>
+
+<section class="card" id="map-section">
+  <h2>Interactive Exploration Map</h2>
+  <div id="map"></div>
+  <button type="button" onclick="getLocation()">Use my current location</button>
+  <p id="locationStatus" class="muted">Your location is requested only when you press the button.</p>
+</section>
+
+<section class="card" id="discoveries">
+  <h2>Save a Discovery Location</h2>
+  <label for="placeName">Location name / record title</label>
+  <input id="placeName" maxlength="80" placeholder="Example: Field Site 01">
+  <label for="country">Country</label>
+  <input id="country" maxlength="60" placeholder="Example: South Sudan">
+  <div class="row">
+    <div><label for="lat">Latitude</label><input id="lat" type="number" step="any" placeholder="Latitude"></div>
+    <div><label for="lng">Longitude</label><input id="lng" type="number" step="any" placeholder="Longitude"></div>
+  </div>
+  <label for="recordType">Record type</label>
+  <select id="recordType"><option>Alluvial observation</option><option>Quartz observation</option><option>Rock observation</option><option>Soil observation</option><option>Stream sediment observation</option><option>Other geological observation</option></select>
+  <label for="pointNotes">Notes (optional)</label>
+  <textarea id="pointNotes" maxlength="1000" placeholder="Describe the geological observation without including personal or sensitive information."></textarea>
+  <label class="checkline"><input id="sharePoint" type="checkbox"><span><strong>Opt in:</strong> include this record and its exact coordinates when I export records for the project administrator. This is off by default.</span></label>
+  <button type="button" onclick="savePoint()">Save location</button>
+  <div id="pointList"></div>
+</section>
+
+<section class="card" id="samples">
+  <h2>Geological Sample Register</h2>
+  <label for="sampleId">Sample ID</label><input id="sampleId" maxlength="50" placeholder="Example: S001">
+  <label for="sampleType">Sample type</label>
+  <select id="sampleType"><option>Alluvial</option><option>Quartz</option><option>Rock</option><option>Soil</option><option>Sediment</option><option>Other</option></select>
+  <label for="observations">Observations</label><textarea id="observations" maxlength="1000" placeholder="Enter sample observations..."></textarea>
+  <button type="button" onclick="saveSample()">Save sample</button>
+  <div id="sampleList"></div>
+</section>
+
+<section class="card" id="sharing">
+  <h2>Privacy & Data Sharing</h2>
+  <div class="notice">Your records stay in this browser on this device. Nothing is uploaded automatically. Only records where you checked the opt-in box are included in the shared-data export. Exact coordinates are sensitive location information, so share them only when you choose to.</div>
+  <p class="muted">The export can be sent to the project administrator through a channel you choose. This prototype does not yet provide automatic cloud synchronization.</p>
+  <button type="button" onclick="exportShared()">Export opt-in shared records (JSON)</button>
+  <button type="button" class="secondary" onclick="exportData()">Export all my records (CSV)</button>
+  <button type="button" class="secondary" onclick="exportBackup()">Download private backup (JSON)</button>
+</section>
+
+<section class="card" id="admin-preview">
+  <h2>Administrator Dashboard Preview</h2>
+  <div class="notice">Preview only: this section displays opt-in records stored in this same browser. It is not a secure online administrator account. A real private dashboard that receives records from different users requires a cloud database, administrator authentication, and database access rules.</div>
+  <div class="grid" style="margin-top:12px">
+    <div class="stat"><strong id="adminSharedCount">0</strong><small>Opt-in records on this device</small></div>
+    <div class="stat"><strong id="adminCountryCount">0</strong><small>Countries represented</small></div>
+  </div>
+  <div id="adminList"></div>
+  <button type="button" class="secondary" onclick="exportShared()">Export opt-in records</button>
+</section>
+
+<section class="card">
+  <h2>Important Information</h2>
+  <p class="muted">Gold Explorer is a preliminary field-recording tool. Map layers and field observations do not confirm the presence or quantity of any mineral. Records should be independently reviewed by qualified professionals. Follow applicable laws and local safety requirements.</p>
+</section>
+</main>
+<footer>Gold Explorer | Prototype 1.1<br>Exploration & Geological Data Platform</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const readStore = (key) => { try { const v=JSON.parse(localStorage.getItem(key)||'[]'); return Array.isArray(v)?v:[]; } catch(e){ return []; } };
+let points=readStore('ge_points_v2');
+let samples=readStore('ge_samples_v2');
+// Import earlier prototype records without deleting the original data.
+if(!points.length){ points=readStore('ge_points').map(p=>({...p,country:p.country||'',type:p.type||'Previous record',notes:p.notes||'',share:false,id:p.id||makeId(),date:p.date||new Date().toISOString()})); persistPoints(); }
+if(!samples.length){ samples=readStore('ge_samples'); persistSamples(); }
+function makeId(){return 'GE-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);}
+function persistPoints(){localStorage.setItem('ge_points_v2',JSON.stringify(points));}
+function persistSamples(){localStorage.setItem('ge_samples_v2',JSON.stringify(samples));}
+const map=L.map('map').setView([4.85,31.58],7);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
+const markers=L.layerGroup().addTo(map);
+function safeText(v){return String(v??'');}
+function drawPoints(){
+  markers.clearLayers();
+  points.forEach(p=>{if(Number.isFinite(Number(p.lat))&&Number.isFinite(Number(p.lng))){
+    const marker=L.marker([Number(p.lat),Number(p.lng)]).addTo(markers);
+    marker.bindPopup('<strong>'+escapeHtml(p.name)+'</strong><br>'+escapeHtml(p.country||'')+'<br>'+escapeHtml(p.type||''));
+  }});
+}
+function escapeHtml(s){return safeText(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function updateDashboard(){
+  $('pointCount').textContent=points.length;
+  $('sampleCount').textContent=samples.length;
+  const shared=points.filter(p=>p.share===true);
+  $('sharedCount').textContent=shared.length;
+  $('countryCount').textContent=new Set(points.map(p=>(p.country||'').trim()).filter(Boolean)).size;
+  $('adminSharedCount').textContent=shared.length;
+  $('adminCountryCount').textContent=new Set(shared.map(p=>(p.country||'').trim()).filter(Boolean)).size;
+  renderPoints();renderAdmin();
+}
+function savePoint(){
+  const name=$('placeName').value.trim(), country=$('country').value.trim();
+  const lat=Number($('lat').value),lng=Number($('lng').value);
+  if(!name||$('lat').value===''||$('lng').value===''||!Number.isFinite(lat)||!Number.isFinite(lng)||lat < -90||lat>90||lng < -180||lng>180){alert('Please enter a name and valid coordinates.');return;}
+  points.push({id:makeId(),name,country,lat,lng,type:$('recordType').value,notes:$('pointNotes').value.trim(),share:$('sharePoint').checked,date:new Date().toISOString()});
+  persistPoints();drawPoints();updateDashboard();map.setView([lat,lng],12);
+  ['placeName','country','lat','lng','pointNotes'].forEach(id=>$(id).value='');$('sharePoint').checked=false;
+  alert('Location saved on this device.');
+}
+function renderPoints(){
+  const list=$('pointList');list.replaceChildren();
+  [...points].reverse().forEach(p=>{
+    const div=document.createElement('div');div.className='item';
+    const title=document.createElement('strong');title.textContent=p.name+' — '+(p.type||'Record');
+    const detail=document.createElement('p');detail.className='muted';detail.textContent=[p.country,p.notes,p.share?'Opt-in sharing: yes':'Private: not shared'].filter(Boolean).join(' · ');
+    const toggle=document.createElement('button');toggle.className='secondary';toggle.textContent=p.share?'Turn sharing off':'Opt in to sharing';
+    toggle.onclick=()=>{const found=points.find(x=>x.id===p.id);found.share=!found.share;persistPoints();updateDashboard();};
+    const remove=document.createElement('button');remove.className='danger';remove.textContent='Delete record';
+    remove.onclick=()=>{if(confirm('Delete this saved record from this device?')){points=points.filter(x=>x.id!==p.id);persistPoints();drawPoints();updateDashboard();}};
+    div.append(title,detail,toggle,remove);list.appendChild(div);
+  });
+}
+function renderAdmin(){
+  const list=$('adminList');list.replaceChildren();
+  const shared=points.filter(p=>p.share===true);
+  if(!shared.length){const p=document.createElement('p');p.className='muted';p.textContent='No records have been opted in on this device.';list.appendChild(p);return;}
+  shared.forEach(p=>{const div=document.createElement('div');div.className='item';const t=document.createElement('strong');t.textContent=p.name;const d=document.createElement('p');d.className='muted';d.textContent=[p.country,p.type,'Lat '+p.lat,'Lng '+p.lng].filter(Boolean).join(' · ');div.append(t,d);list.appendChild(div);});
+}
+function getLocation(){
+  if(!navigator.geolocation){$('locationStatus').textContent='Location services are not supported by this browser.';return;}
+  $('locationStatus').textContent='Requesting permission to access your location...';
+  navigator.geolocation.getCurrentPosition(pos=>{
+    const lat=pos.coords.latitude,lng=pos.coords.longitude;
+    $('lat').value=lat.toFixed(6);$('lng').value=lng.toFixed(6);
+    map.setView([lat,lng],14);L.marker([lat,lng]).addTo(map).bindPopup('Current location (not saved)').openPopup();
+    $('locationStatus').textContent='Coordinates filled into the form. Save them only if you choose.';
+  },()=>{$('locationStatus').textContent='Could not access location. Check browser location permission.';},{enableHighAccuracy:true,timeout:12000});
+}
+function saveSample(){
+  const id=$('sampleId').value.trim();if(!id){alert('Please enter a sample ID.');return;}
+  samples.push({id,type:$('sampleType').value,notes:$('observations').value.trim(),date:new Date().toISOString()});
+  persistSamples();$('sampleId').value='';$('observations').value='';renderSamples();updateDashboard();alert('Sample saved on this device.');
+}
+function renderSamples(){
+  const list=$('sampleList');list.replaceChildren();
+  [...samples].reverse().forEach(s=>{const div=document.createElement('div');div.className='item';const t=document.createElement('strong');t.textContent=s.id+' — '+s.type;const d=document.createElement('p');d.className='muted';d.textContent=s.notes||'No observations';const date=document.createElement('small');date.textContent=new Date(s.date).toLocaleString();div.append(t,d,date);list.appendChild(div);});
+}
+function downloadFile(name,content,type){
+  const blob=new Blob([content],{type});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function exportShared(){
+  const shared=points.filter(p=>p.share===true);
+  if(!shared.length){alert('There are no records opted in for sharing.');return;}
+  downloadFile('gold-explorer-opt-in-records.json',JSON.stringify({app:'Gold Explorer',exportedAt:new Date().toISOString(),records:shared},null,2),'application/json');
+}
+function csvCell(v){return '"'+safeText(v).replace(/"/g,'""')+'"';}
+function exportData(){
+  let csv='Category,Name or ID,Country,Latitude,Longitude,Type,Observations,Opt-in shared,Date\n';
+  points.forEach(p=>csv+=[ 'Location',p.name,p.country,p.lat,p.lng,p.type,p.notes,p.share?'Yes':'No',p.date].map(csvCell).join(',')+'\n');
+  samples.forEach(s=>csv+=['Sample',s.id,'','','',s.type,s.notes,'No',s.date].map(csvCell).join(',')+'\n');
+  downloadFile('gold-explorer-data.csv','\ufeff'+csv,'text/csv;charset=utf-8;');
+}
+function exportBackup(){downloadFile('gold-explorer-private-backup.json',JSON.stringify({points,samples,backupAt:new Date().toISOString()},null,2),'application/json');}
+drawPoints();renderSamples();updateDashboard();
+</script>
+</body>
+</html>
